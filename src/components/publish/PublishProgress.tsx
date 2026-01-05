@@ -1,6 +1,7 @@
-import { PublishJob, PublishLog } from '@/types/publish';
+import { PublishJob } from '@/types/publish';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { LogViewer } from './LogViewer';
 import { cn } from '@/lib/utils';
 import { 
   CheckCircle2, 
@@ -10,7 +11,6 @@ import {
   AlertTriangle,
   RotateCw,
   X,
-  Info,
   Package,
   Database
 } from 'lucide-react';
@@ -174,14 +174,7 @@ export function PublishProgress({ job, onRetry, onCancel }: PublishProgressProps
       </div>
 
       {/* Logs Section */}
-      <div className="space-y-3">
-        <h4 className="text-sm font-medium text-foreground">Activity Log</h4>
-        <div className="max-h-64 overflow-y-auto space-y-2 rounded-lg border border-border bg-card p-3">
-          {job.logs.map((log, index) => (
-            <LogEntry key={index} log={log} />
-          ))}
-        </div>
-      </div>
+      <LogViewer logs={job.logs} />
     </div>
   );
 }
@@ -206,34 +199,6 @@ function StatCard({
   );
 }
 
-function LogEntry({ log }: { log: PublishLog }) {
-  const iconConfig = {
-    info: { icon: Info, color: 'text-primary' },
-    warning: { icon: AlertTriangle, color: 'text-warning' },
-    error: { icon: XCircle, color: 'text-destructive' },
-    success: { icon: CheckCircle2, color: 'text-success' },
-  };
-
-  const config = iconConfig[log.level];
-  const Icon = config.icon;
-
-  return (
-    <div className="flex items-start gap-2 text-sm">
-      <Icon className={cn("w-4 h-4 shrink-0 mt-0.5", config.color)} />
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2">
-          <span className="text-muted-foreground font-mono text-xs">
-            {format(new Date(log.timestamp), 'HH:mm:ss')}
-          </span>
-          <span className="text-foreground">{log.message}</span>
-        </div>
-        {log.details && (
-          <p className="text-xs text-muted-foreground mt-0.5">{log.details}</p>
-        )}
-      </div>
-    </div>
-  );
-}
 
 function calculateDuration(start: string, end: string): string {
   const diff = new Date(end).getTime() - new Date(start).getTime();
