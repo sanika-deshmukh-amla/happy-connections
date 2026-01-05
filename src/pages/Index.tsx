@@ -36,28 +36,26 @@ const Index = () => {
       </Helmet>
 
       <div className="min-h-screen bg-background">
-        {/* Background Glow Effect */}
-        <div className="fixed inset-0 pointer-events-none" style={{ background: 'var(--gradient-glow)' }} />
-        
         <div className="relative">
           {/* Header */}
-          <header className="border-b border-border/50 bg-card/50 backdrop-blur-xl sticky top-0 z-50">
-            <div className="container mx-auto px-4 py-4">
+          <header className="border-b border-border bg-header sticky top-0 z-50">
+            <div className="container mx-auto px-4 py-3">
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="p-2 rounded-lg bg-primary/20">
-                    <Zap className="w-5 h-5 text-primary" />
+                <div className="flex items-center gap-4">
+                  <div className="flex items-center gap-2">
+                    <div className="p-1.5 rounded bg-primary">
+                      <Zap className="w-4 h-4 text-primary-foreground" />
+                    </div>
+                    <span className="text-lg font-semibold text-header-foreground">znode</span>
                   </div>
-                  <div>
-                    <h1 className="text-xl font-semibold text-foreground">Publish Management</h1>
-                    <p className="text-sm text-muted-foreground">Unified control center for all publish operations</p>
-                  </div>
+                  <div className="h-6 w-px bg-header-foreground/20" />
+                  <h1 className="text-sm font-medium text-header-foreground uppercase tracking-wide">Publish Management</h1>
                 </div>
-                <div className="flex items-center gap-2">
-                  <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-muted text-muted-foreground text-sm">
+                <div className="flex items-center gap-4">
+                  <div className="flex items-center gap-2 px-3 py-1.5 rounded text-header-foreground text-sm">
                     <Activity className="w-4 h-4" />
                     <span>{isPublishing ? 'Publishing...' : 'Ready'}</span>
-                    <span className={`w-2 h-2 rounded-full ${isPublishing ? 'bg-primary animate-pulse' : 'bg-success'}`} />
+                    <span className={`w-2 h-2 rounded-full ${isPublishing ? 'bg-warning animate-pulse' : 'bg-success'}`} />
                   </div>
                 </div>
               </div>
