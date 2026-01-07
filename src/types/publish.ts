@@ -69,5 +69,15 @@ export interface PublishHistory {
   startTime: string;
   endTime: string;
   duration: string;
-  error?: string;
+  error?: {
+    message: string;
+    stage: string;
+    correlationId: string;
+  };
+  logs: PublishLog[];
+  details?: {
+    totalRecords: number;
+    processedRecords: number;
+    failedRecords?: number;
+  };
 }
