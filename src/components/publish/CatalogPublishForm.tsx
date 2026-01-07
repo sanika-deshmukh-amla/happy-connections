@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { Catalog } from '@/types/publish';
 import { mockCatalogs } from '@/data/mockData';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
-import { Package, Clock, Hash, Rocket } from 'lucide-react';
+import { Package, Clock, Hash, Rocket, Search } from 'lucide-react';
 import { format } from 'date-fns';
 
 interface CatalogPublishFormProps {
@@ -14,8 +15,17 @@ interface CatalogPublishFormProps {
 
 export function CatalogPublishForm({ onPublish, disabled }: CatalogPublishFormProps) {
   const [selectedCatalog, setSelectedCatalog] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
   
   const selectedCatalogData = mockCatalogs.find(c => c.id === selectedCatalog);
+
+  const filteredCatalogs = useMemo(() => {
+    if (!searchQuery.trim()) return mockCatalogs;
+    const query = searchQuery.toLowerCase();
+    return mockCatalogs.filter(catalog => 
+      catalog.name.toLowerCase().includes(query)
+    );
+  }, [searchQuery]);
 
   return (
     <div className="space-y-6 animate-slide-up">
@@ -23,16 +33,32 @@ export function CatalogPublishForm({ onPublish, disabled }: CatalogPublishFormPr
         <label className="block text-sm font-medium text-foreground mb-3">
           Select Catalog
         </label>
-        <div className="grid grid-cols-1 gap-3">
-          {mockCatalogs.map((catalog) => (
-            <CatalogItem
-              key={catalog.id}
-              catalog={catalog}
-              selected={selectedCatalog === catalog.id}
-              onSelect={() => setSelectedCatalog(catalog.id)}
-              disabled={disabled}
-            />
-          ))}
+        <div className="relative mb-3">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <Input
+            placeholder="Search catalogs..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="pl-9"
+            disabled={disabled}
+          />
+        </div>
+        <div className="grid grid-cols-1 gap-3 max-h-64 overflow-y-auto">
+          {filteredCatalogs.length > 0 ? (
+            filteredCatalogs.map((catalog) => (
+              <CatalogItem
+                key={catalog.id}
+                catalog={catalog}
+                selected={selectedCatalog === catalog.id}
+                onSelect={() => setSelectedCatalog(catalog.id)}
+                disabled={disabled}
+              />
+            ))
+          ) : (
+            <p className="text-sm text-muted-foreground text-center py-4">
+              No catalogs found matching "{searchQuery}"
+            </p>
+          )}
         </div>
       </div>
 
