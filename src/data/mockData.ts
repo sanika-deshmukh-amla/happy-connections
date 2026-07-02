@@ -6,6 +6,7 @@ export const mockCatalogs: Catalog[] = [
   { id: 'cat-3', name: 'B2B Wholesale Catalog', productCount: 8900, lastPublished: '2024-01-12T09:00:00Z' },
   { id: 'cat-4', name: 'Clearance Items', productCount: 1200, lastPublished: '2024-01-10T14:20:00Z' },
   { id: 'cat-5', name: 'New Arrivals 2024', productCount: 580 },
+  { id: 'maxwells-hardware', name: 'MaxwellsHardware2', productCount: 40000, lastPublished: '2024-01-15T14:30:00Z' },
 ];
 
 export const mockStores: Store[] = [

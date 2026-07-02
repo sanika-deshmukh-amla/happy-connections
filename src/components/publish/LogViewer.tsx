@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
 import { PublishLog } from '@/types/publish';
+import { apiClient, PUBLISH_API_URL } from '@/lib/api-client';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -19,6 +20,7 @@ import { format } from 'date-fns';
 interface LogViewerProps {
   logs: PublishLog[];
   title?: string;
+  jobId?: string;
 }
 
 type LogLevel = PublishLog['level'];
@@ -30,7 +32,7 @@ const levelConfig: Record<LogLevel, { icon: React.ElementType; color: string; ba
   success: { icon: CheckCircle2, color: 'text-success', badge: 'success' },
 };
 
-export function LogViewer({ logs, title = 'Activity Log' }: LogViewerProps) {
+export function LogViewer({ logs, title = 'Activity Log', jobId }: LogViewerProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilters, setActiveFilters] = useState<LogLevel[]>([]);
 
@@ -57,6 +59,15 @@ export function LogViewer({ logs, title = 'Activity Log' }: LogViewerProps) {
   const clearFilters = () => {
     setActiveFilters([]);
     setSearchQuery('');
+  };
+
+  const downloadCsvLogs = async () => {
+    if (!jobId) return;
+    try {
+      await apiClient.downloadPublishLogs(jobId);
+    } catch {
+      // Fall back silently – user can still use Export TXT
+    }
   };
 
   const exportLogs = () => {
@@ -95,6 +106,12 @@ export function LogViewer({ logs, title = 'Activity Log' }: LogViewerProps) {
             <Button variant="ghost" size="sm" onClick={clearFilters} className="h-8 px-2 text-muted-foreground">
               <X className="w-3 h-3 mr-1" />
               Clear
+            </Button>
+          )}
+          {jobId && PUBLISH_API_URL && (
+            <Button variant="outline" size="sm" onClick={downloadCsvLogs} className="h-8">
+              <Download className="w-3 h-3 mr-1" />
+              CSV
             </Button>
           )}
           <Button variant="outline" size="sm" onClick={exportLogs} className="h-8" disabled={filteredLogs.length === 0}>

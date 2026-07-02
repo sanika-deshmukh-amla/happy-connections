@@ -1,3 +1,4 @@
+import React from 'react';
 import { PublishJob } from '@/types/publish';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -23,15 +24,17 @@ interface PublishProgressProps {
 }
 
 export function PublishProgress({ job, onRetry, onCancel }: PublishProgressProps) {
-  const statusConfig = {
-    idle: { icon: Clock, color: 'text-muted-foreground', badge: 'muted' as const },
-    queued: { icon: Clock, color: 'text-warning', badge: 'warning' as const },
-    in_progress: { icon: Loader2, color: 'text-primary', badge: 'info' as const },
-    completed: { icon: CheckCircle2, color: 'text-success', badge: 'success' as const },
-    failed: { icon: XCircle, color: 'text-destructive', badge: 'destructive' as const },
+  const statusConfig: Record<string, { icon: React.ElementType; color: string; badge: 'muted' | 'warning' | 'info' | 'success' | 'destructive' }> = {
+    idle:        { icon: Clock,         color: 'text-muted-foreground', badge: 'muted' },
+    queued:      { icon: Clock,         color: 'text-warning',          badge: 'warning' },
+    in_progress: { icon: Loader2,       color: 'text-primary',          badge: 'info' },
+    retrying:    { icon: RotateCw,      color: 'text-warning',          badge: 'warning' },
+    completed:   { icon: CheckCircle2,  color: 'text-success',          badge: 'success' },
+    failed:      { icon: XCircle,       color: 'text-destructive',      badge: 'destructive' },
+    cancelled:   { icon: X,            color: 'text-muted-foreground', badge: 'muted' },
   };
 
-  const config = statusConfig[job.status];
+  const config = statusConfig[job.status] ?? statusConfig['idle'];
   const StatusIcon = config.icon;
 
   return (
@@ -117,9 +120,19 @@ export function PublishProgress({ job, onRetry, onCancel }: PublishProgressProps
         <div className="p-4 rounded-lg bg-destructive/10 border border-destructive/30 space-y-3">
           <div className="flex items-start gap-3">
             <AlertTriangle className="w-5 h-5 text-destructive shrink-0 mt-0.5" />
-            <div className="space-y-1">
-              <h4 className="font-medium text-destructive">Publish Failed</h4>
+            <div className="space-y-1 flex-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h4 className="font-medium text-destructive">Publish Failed</h4>
+                {job.error.errorType && (
+                  <span className="text-xs px-1.5 py-0.5 rounded bg-destructive/20 text-destructive capitalize">
+                    {job.error.errorType === 'elasticsearch' ? 'Elasticsearch' : job.error.errorType}
+                  </span>
+                )}
+              </div>
               <p className="text-sm text-destructive/80">{job.error.message}</p>
+              {job.retryCount != null && job.retryCount > 0 && (
+                <p className="text-xs text-muted-foreground">Auto-retried {job.retryCount} time{job.retryCount > 1 ? 's' : ''}</p>
+              )}
             </div>
           </div>
           <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
@@ -174,7 +187,7 @@ export function PublishProgress({ job, onRetry, onCancel }: PublishProgressProps
       </div>
 
       {/* Logs Section */}
-      <LogViewer logs={job.logs} />
+      <LogViewer logs={job.logs} jobId={job.apiJobId} />
     </div>
   );
 }
