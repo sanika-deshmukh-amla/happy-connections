@@ -10,13 +10,7 @@ interface UsePublishHistoryResult {
   refresh: () => void;
 }
 
-const HARD_CODED_CATALOGS: Array<{ id: string; name: string }> = [
-  { id: '5', name: "Maxwell's Hardware" },
-  { id: '7', name: "Maxwell's Power Tools" },
-  { id: '6', name: "Maxwell's Safety Gear" },
-  { id: '8', name: 'ProfileCatalog' },
-  { id: '9', name: 'testCat' },
-];
+const HARD_CODED_CATALOG_IDS: string[] = ['5', '7', '6', '8', '9'];
 
 function deriveType(jobType: string): PublishType {
   const t = (jobType || '').toUpperCase();
@@ -88,11 +82,12 @@ export function usePublishHistory(): UsePublishHistoryResult {
           headers.Token = API_AUTH_TOKEN;
         }
 
-        const catalogTargets = HARD_CODED_CATALOGS;
+        const catalogTargets = HARD_CODED_CATALOG_IDS;
 
         const mapped: PublishHistory[] = [];
+        const seen = new Set<string>();
 
-        for (const catalog of catalogTargets) {
+        for (const catalogId of catalogTargets) {
           const query = new URLSearchParams({
             additionalProp1: 'string',
             additionalProp2: 'string',
@@ -103,10 +98,10 @@ export function usePublishHistory(): UsePublishHistoryResult {
             {
               Item1: 'PimCatalogId',
               Item2: 'eq',
-              Item3: catalog.id,
+              Item3: catalogId,
               FilterName: 'PimCatalogId',
               FilterOperator: 'eq',
-              FilterValue: catalog.id,
+              FilterValue: catalogId,
             },
           ];
           const filtersJson = JSON.stringify(filters);
@@ -138,7 +133,9 @@ export function usePublishHistory(): UsePublishHistoryResult {
               []);
 
           (raw as Record<string, unknown>[]).forEach((item, idx) => {
-            const uniqueKey = `${catalog.id}-${String(item.PublishCatalogLogId || item.PublishProgressNotifierEntityId || item.JobId || idx)}`;
+            const uniqueKey = String(item.PublishCatalogLogId || item.PublishProgressNotifierEntityId || item.JobId || idx);
+            if (seen.has(uniqueKey)) return;
+            seen.add(uniqueKey);
 
             const startTime = String(item.CreatedDate || item.StartedDate || item.StartTime || item.LogCreatedDate || item.LogDateTime || new Date().toISOString());
             const endTime = item.ModifiedDate || item.EndTime || item.CompletedDate || item.LogCreatedDate || item.LogDateTime
@@ -153,7 +150,12 @@ export function usePublishHistory(): UsePublishHistoryResult {
             const processedRecords = Number(item.PublishProductCount || item.ProcessedRecords || 0);
             const categoryCount = Number(item.PublishCategoryCount || 0);
             const totalRecords = Number(item.TotalRecords || item.ProductCount || (processedRecords + categoryCount));
-            const targetName = catalog.name;
+            const targetName = String(
+              item.CatalogName ||
+              item.JobName ||
+              item.EntityName ||
+              (item.PimCatalogId ? `Catalog ${String(item.PimCatalogId)}` : 'Unknown Catalog')
+            );
 
             mapped.push({
               id: uniqueKey,
@@ -179,8 +181,7 @@ export function usePublishHistory(): UsePublishHistoryResult {
               },
               rawData: {
                 ...item,
-                RequestedPimCatalogId: catalog.id,
-                RequestedCatalogName: catalog.name,
+                RequestedPimCatalogId: catalogId,
               },
             });
           });
