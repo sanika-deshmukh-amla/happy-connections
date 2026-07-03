@@ -24,8 +24,15 @@ import {
   QueuedPublishRequest,
   ZnodeProgressNotification,
 } from '@/types/publish';
-import { apiClient } from '@/lib/api-client';
+import { apiClient, DEFAULT_ELASTIC_URL, publishUtilityClient, ZNODE_USER_ID } from '@/lib/api-client';
 import { bffClient, logActivity } from '@/lib/bff-client';
+
+const genUuid = () =>
+  (crypto as { randomUUID?: () => string }).randomUUID?.() ??
+  'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+    const r = (Math.random() * 16) | 0;
+    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+  });
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 const DEFAULT_MAX_RETRIES = 2;
@@ -335,10 +342,10 @@ export function usePublishQueue(): UsePublishQueueReturn {
   }, [stopAllTimers]);
 
   // ── Progress polling ─────────────────────────────────────────────────────
-  const startProgressPolling = useCallback((jobId: string, jobType: string, versionId?: number) => {
+  const startProgressPolling = useCallback((jobId: string, jobType: string, versionId?: number, initialServerJobId?: string) => {
     if (pollTimer.current) clearInterval(pollTimer.current);
     let noDataPollCount = 0;
-    let trackedServerJobId: string | undefined;
+    let trackedServerJobId: string | undefined = initialServerJobId;
 
     pollTimer.current = setInterval(async () => {
       try {
@@ -454,24 +461,42 @@ export function usePublishQueue(): UsePublishQueueReturn {
     startStuckDetection(jobId, stuckTimeout);
 
     // ── CATALOG ──────────────────────────────────────────────────────────
+    // Triggered via znode10-publish-api (POST /api/v1/publish/catalog) rather than the
+    // Znode Gateway's own /Catalog/Publish action. Live progress still comes from the
+    // Gateway's ProgressNotification feed — the publish-api writes to the same
+    // ZnodePublishProgressNotifierEntity table that endpoint reads from.
     if (type === 'catalog') {
       const revision = options.revisionType === 'PreviewOnly' ? 'Preview' : 'Production';
-      const isDraft = options.publishDraftOnly ? 'true' : 'false';
+      const isDraftOnly = !!options.publishDraftOnly;
+      const clientJobId = genUuid();
 
-      appendLog(jobId, 'info', `Catalog publish initiating — revision: ${revision}, draft-only: ${isDraft}`);
+      appendLog(jobId, 'info', `Catalog publish initiating — revision: ${revision}, draft-only: ${isDraftOnly}`);
 
-      updateJob(jobId, { progress: { stage: 'Initiating Catalog Publish', percent: 5, message: 'Sending publish request to Znode API…' } });
+      if (!DEFAULT_ELASTIC_URL) {
+        appendLog(jobId, 'warning', 'VITE_DEFAULT_ELASTIC_URL is not configured — publish request may be rejected.');
+      }
 
-      apiClient.get<unknown>(`/Catalog/Publish/${targetId}/${revision}/${isDraft}`)
-        .then((response: unknown) => {
-          const resp = response as Record<string, unknown> | null;
-          const versionId = (resp?.VersionId as number) || (resp?.CatalogVersionId as number) || undefined;
+      updateJob(jobId, { progress: { stage: 'Initiating Catalog Publish', percent: 5, message: 'Sending publish request to znode10-publish-api…' } });
+
+      publishUtilityClient.triggerCatalogPublish({
+        catalogids: [parseInt(targetId, 10)],
+        revisiontype: revision,
+        isdraftonly: isDraftOnly,
+        userid: ZNODE_USER_ID,
+        jobid: clientJobId,
+        elasticurl: DEFAULT_ELASTIC_URL,
+      })
+        .then((response) => {
+          if (response.HasError || !response.Status) {
+            throw new Error(response.ErrorMessage || `Publish API rejected the request (code ${response.ErrorCode || 'unknown'})`);
+          }
           appendLog(jobId, 'info', 'Publish request accepted — polling for real-time progress…');
           updateJob(jobId, {
+            apiJobId: response.jobid || clientJobId,
             lastProgressAt: Date.now(),
             progress: { stage: 'Initializing Catalog Publish', percent: 8, message: 'Tracking publish progress…' },
           });
-          startProgressPolling(jobId, 'CATALOG', versionId);
+          startProgressPolling(jobId, 'CATALOG', undefined, response.jobid || clientJobId);
         })
         .catch(err => {
           const msg = err instanceof Error ? err.message : 'Unknown error';
@@ -724,7 +749,7 @@ export function usePublishQueue(): UsePublishQueueReturn {
 
   const cancelJob = useCallback((jobId: string) => {
     stopAllTimers(jobId);
-    apiClient.delete('/api/v1/publish/clear?userid=3').catch(() => {});
+    publishUtilityClient.clearQueue(ZNODE_USER_ID).catch(() => {});
     setPendingQueue(pq => pq.filter(r => r.id !== jobId));
     setJobs(prev => prev.map(j => {
       if (j.id !== jobId) return j;

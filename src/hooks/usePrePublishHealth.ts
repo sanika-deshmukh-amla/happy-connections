@@ -4,7 +4,7 @@
  * Performs pre-publish health checks against:
  *   - Znode API Gateway (GET /Health or lightweight catalog list)
  *   - Elasticsearch (via Znode API's ES health endpoint)
- *   - Python Publish API (PUBLISH_API_URL/health)
+ *   - znode10-publish-api (GET / — no dedicated /health route exists on that service)
  *   - Database (inferred from API response time + status)
  *
  * Returns a PrePublishHealth object with blockers, warnings and an overall verdict.
@@ -12,7 +12,7 @@
 
 import { useState, useCallback, useRef } from 'react';
 import { PrePublishHealth, ServiceHealth, HealthStatus } from '@/types/publish';
-import { apiClient, PUBLISH_API_URL } from '@/lib/api-client';
+import { PUBLISH_API_URL, publishUtilityClient } from '@/lib/api-client';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://apigateways-z10-dev1.znodecorp.com';
 const API_AUTH_TOKEN = import.meta.env.VITE_API_AUTH_TOKEN || '';
@@ -112,14 +112,14 @@ async function checkPublishApi(): Promise<ServiceHealth> {
     return makeService('Publish API', 'unknown', 'VITE_PUBLISH_API_URL not configured — advanced logs unavailable');
   }
   try {
-    const { ok, latencyMs, body } = await timedFetch(`${PUBLISH_API_URL}/health`, { method: 'GET' });
-    const b = body as Record<string, unknown> | null;
+    // znode10-publish-api has no dedicated /health route — GET / is the only endpoint
+    // guaranteed to always respond, so it's used purely as a reachability probe.
+    const { ok, latencyMs } = await publishUtilityClient.checkReachable();
     if (ok) {
-      const status = String(b?.status || 'ok').toLowerCase();
-      const h: HealthStatus = status === 'ok' || status === 'healthy' ? 'healthy' : 'degraded';
-      return makeService('Publish API', h, `${h === 'healthy' ? 'Healthy' : 'Degraded'} (${latencyMs}ms)`, latencyMs, b ?? undefined);
+      const h: HealthStatus = latencyMs > 3000 ? 'degraded' : 'healthy';
+      return makeService('Publish API', h, h === 'degraded' ? `Responding slowly (${latencyMs}ms)` : `Reachable (${latencyMs}ms)`, latencyMs);
     }
-    return makeService('Publish API', 'degraded', `Returned non-2xx (${latencyMs}ms)`, latencyMs);
+    return makeService('Publish API', 'unhealthy', `Unreachable (${latencyMs}ms)`, latencyMs);
   } catch (err) {
     return makeService('Publish API', 'unhealthy', `Unreachable: ${(err as Error).message}`);
   }
