@@ -89,6 +89,7 @@ export interface PublishHistory {
   id: string;
   type: PublishType;
   targetName: string;
+  username?: string;
   status: PublishStatus;
   startTime: string;
   endTime: string;
@@ -105,6 +106,7 @@ export interface PublishHistory {
     failedRecords?: number;
     durationMs?: number;
   };
+  rawData?: Record<string, unknown>;
 }
 
 export interface ZnodeProgressNotification {
@@ -271,6 +273,7 @@ export interface PublishHistory {
   id: string;
   type: PublishType;
   targetName: string;
+  username?: string;
   status: PublishStatus;
   startTime: string;
   endTime: string;
@@ -287,6 +290,7 @@ export interface PublishHistory {
     failedRecords?: number;
     durationMs?: number;
   };
+  rawData?: Record<string, unknown>;
 }
 
 /** Shape of a single entry from GET /ProgressNotification/GetProgressNotifications */

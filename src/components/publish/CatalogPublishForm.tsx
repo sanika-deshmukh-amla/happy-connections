@@ -95,9 +95,10 @@ function MetricCard({ icon: Icon, label, value, sub, color = 'text-primary' }: {
 interface CatalogPublishFormProps {
   onPublish: (catalogId: string, catalogName: string, options?: PublishOptions) => void;
   disabled?: boolean;
+  onCatalogChange?: (catalogId: string | null) => void;
 }
 
-export function CatalogPublishForm({ onPublish, disabled }: CatalogPublishFormProps) {
+export function CatalogPublishForm({ onPublish, disabled, onCatalogChange }: CatalogPublishFormProps) {
   const { catalogs, loading, error } = useCatalogs();
   const [selectedCatalog, setSelectedCatalog] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -182,7 +183,10 @@ export function CatalogPublishForm({ onPublish, disabled }: CatalogPublishFormPr
                         key={catalog.id}
                         catalog={catalog}
                         selected={selectedCatalog === catalog.id}
-                        onSelect={() => setSelectedCatalog(catalog.id)}
+                        onSelect={() => {
+                          setSelectedCatalog(catalog.id);
+                          onCatalogChange?.(catalog.id);
+                        }}
                         disabled={disabled}
                       />
                     ))
