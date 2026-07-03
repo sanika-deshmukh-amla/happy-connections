@@ -12,7 +12,7 @@ import {
   Package, Clock, Hash, Rocket, Search, AlertCircle, Loader2,
   ChevronLeft, Info, HardDrive, Cpu, Database, Activity, Server,
   MemoryStick, Layers, TrendingUp, CheckCircle2, AlertTriangle,
-  XCircle, WifiOff, RefreshCw,
+  XCircle, WifiOff, RefreshCw, Eye, X,
 } from 'lucide-react';
 import { format } from 'date-fns';
 
@@ -244,6 +244,33 @@ function PublishSummaryPanel({
   onRefresh: () => void;
 }) {
   const es = useElasticsearchConfiguration();
+  const [showMappingModal, setShowMappingModal] = useState(false);
+  const [mappingData, setMappingData] = useState<Record<string, unknown> | null>(null);
+  const [mappingLoading, setMappingLoading] = useState(false);
+  const [mappingError, setMappingError] = useState<string | null>(null);
+  const indexName = indexData?.indexName || summary?.indexName || "";
+
+  const fetchIndexMapping = async (name: string) => {
+    if (!name) return;
+    setMappingLoading(true);
+    setMappingError(null);
+    try {
+      const response = await fetch(`${import.meta.env.VITE_BFF_URL}/api/elasticsearch/index-mapping/${encodeURIComponent(name)}`);
+      if (!response.ok) throw new Error(`Failed to fetch mapping: ${response.statusText}`);
+      const data = await response.json();
+      setMappingData(data);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to load index mapping';
+      setMappingError(msg);
+    } finally {
+      setMappingLoading(false);
+    }
+  };
+
+  const handleViewMapping = (name: string) => {
+    setShowMappingModal(true);
+    fetchIndexMapping(name);
+  };
   return (
     <div className="space-y-3 animate-slide-up">
       {/* Header */}
@@ -303,35 +330,82 @@ function PublishSummaryPanel({
           <Section title="Index Information" icon={Database}>
             {indexData ? (
               <>
-                <InfoRow label="Index Name" value={indexData.indexName} mono />
-                {/* <InfoRow label="Publish Catalog Id" value={String(indexData.publishCatalogId)} />
-                <InfoRow label="Catalog Index Id" value={String(indexData.catalogIndexId)} />
-                <InfoRow label="Revision Type" value={indexData.revisionType} />
-                <InfoRow
-                  label="Created"
-                  value={indexData.createdDate ? format(new Date(indexData.createdDate), 'MMM d, yyyy HH:mm') : '—'}
-                />
-                <InfoRow
-                  label="Modified"
-                  value={indexData.modifiedDate ? format(new Date(indexData.modifiedDate), 'MMM d, yyyy HH:mm') : '—'}
-                /> */}
+                <div className="flex items-center justify-between gap-2 py-0.5 border-b border-border/30">
+                  <span className="text-xs text-muted-foreground shrink-0 min-w-[120px]">Index Name</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-mono text-foreground/80">{indexData.indexName}</span>
+                    <button
+                      onClick={() => handleViewMapping(indexData.indexName)}
+                      className="text-muted-foreground hover:text-foreground transition-colors"
+                      title="View index mapping"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
               </>
             ) : summary.indexFound ? (
               <>
-                <InfoRow label="Index Name"     value={summary.indexName} mono />
+                <div className="flex items-center justify-between gap-2 py-0.5 border-b border-border/30">
+                  <span className="text-xs text-muted-foreground shrink-0 min-w-[120px]">Index Name</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-mono text-foreground/80">{summary.indexName}</span>
+                    <button
+                      onClick={() => handleViewMapping(summary.indexName)}
+                      className="text-muted-foreground hover:text-foreground transition-colors"
+                      title="View index mapping"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
                 <InfoRow label="Current Size"   value={summary.indexSize} />
-                <InfoRow label="Current Docs"   value={summary.indexDocCount.toLocaleString()} />
-                <InfoRow label="Shards / Replicas" value={`${summary.indexShards} / ${summary.indexReplicas}`} />
-                <InfoRow label="Health" value={
-                  <span className={cn('font-medium capitalize', clusterStatusColor(summary.indexHealth))}>
-                    {summary.indexHealth}
-                  </span>
-                } />
+                <InfoRow label="Document Count" value={summary.indexDocCount.toLocaleString()} />
               </>
             ) : (
               <p className="text-xs text-muted-foreground">No index data found for selected catalog.</p>
             )}
           </Section>
+
+          {/* ── Index Mapping Modal ─────────────────────────────────────── */}
+          {showMappingModal && indexName && (
+            <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+              <div className="bg-card border border-border rounded-lg shadow-lg max-w-4xl max-h-[80vh] overflow-auto w-full">
+                <div className="sticky top-0 flex items-center justify-between p-4 border-b border-border bg-card">
+                  <h3 className="text-sm font-semibold text-foreground">Index Mapping: {indexName}</h3>
+                  <button
+                    onClick={() => setShowMappingModal(false)}
+                    className="text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="p-4">
+                  {mappingLoading && (
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" /> Loading mapping…
+                    </div>
+                  )}
+                  {mappingError && !mappingLoading && (
+                    <div className="flex items-start gap-2 p-3 rounded bg-destructive/10 border border-destructive/20">
+                      <AlertCircle className="w-4 h-4 text-destructive shrink-0 mt-0.5" />
+                      <span className="text-xs text-destructive">{mappingError}</span>
+                    </div>
+                  )}
+                  {mappingData && !mappingLoading && (
+                    <div className="bg-muted/30 border border-border/50 rounded p-3 overflow-x-auto">
+                      <pre className="text-xs text-foreground/80 font-mono whitespace-pre-wrap break-words">
+                        {JSON.stringify(mappingData, null, 2)}
+                      </pre>
+                    </div>
+                  )}
+                  {!mappingLoading && !mappingError && !mappingData && (
+                    <p className="text-xs text-muted-foreground">No mapping data available.</p>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* ── 3. Current Elasticsearch Config (cluster + nodes) ──────── */}
           <Section title="Current Elasticsearch Configuration" icon={Activity} defaultOpen>
