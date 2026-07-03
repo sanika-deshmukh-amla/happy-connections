@@ -3,6 +3,7 @@ import { Catalog, PublishOptions } from '@/types/publish';
 import { useCatalogs } from '@/hooks/useCatalogs';
 import { usePublishSummary } from '@/hooks/usePublishSummary';
 import { useElasticsearchConfiguration } from '@/hooks/useElasticsearchConfiguration';
+import { SearchIndexData, useSearchIndexData } from '@/hooks/useSearchIndexData';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -303,7 +304,7 @@ function PublishSummaryPanel({
             {indexData ? (
               <>
                 <InfoRow label="Index Name" value={indexData.indexName} mono />
-                <InfoRow label="Publish Catalog Id" value={String(indexData.publishCatalogId)} />
+                {/* <InfoRow label="Publish Catalog Id" value={String(indexData.publishCatalogId)} />
                 <InfoRow label="Catalog Index Id" value={String(indexData.catalogIndexId)} />
                 <InfoRow label="Revision Type" value={indexData.revisionType} />
                 <InfoRow
@@ -313,7 +314,7 @@ function PublishSummaryPanel({
                 <InfoRow
                   label="Modified"
                   value={indexData.modifiedDate ? format(new Date(indexData.modifiedDate), 'MMM d, yyyy HH:mm') : '—'}
-                />
+                /> */}
               </>
             ) : summary.indexFound ? (
               <>
@@ -330,21 +331,6 @@ function PublishSummaryPanel({
             ) : (
               <p className="text-xs text-muted-foreground">No index data found for selected catalog.</p>
             )}
-            <div className="mt-1 pt-2 border-t border-border/30">
-              <InfoRow
-                label="Estimated New Size"
-                value={<span className="font-semibold text-primary">{summary.estimatedNewSize}</span>}
-              />
-              <InfoRow
-                label="Estimated Growth"
-                value={
-                  <span className="flex items-center gap-1 text-warning">
-                    <TrendingUp className="w-3 h-3" />
-                    {summary.estimatedGrowth}
-                  </span>
-                }
-              />
-            </div>
           </Section>
 
           {/* ── 3. Current Elasticsearch Config (cluster + nodes) ──────── */}
