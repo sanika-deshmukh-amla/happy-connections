@@ -192,6 +192,20 @@ export interface BffElasticsearchConfiguration {
   heapUsedPercent: number;
 }
 
+// ── Index information (GET /api/elasticsearch/index-mapping/{indexName}) ────────
+// Fetched directly from Elasticsearch (_cat/indices + _mapping), not via the
+// Kubernetes-exec HealthService proxy used by /api/elasticsearch/publish-summary.
+
+export interface BffIndexInformation {
+  indexName: string;
+  health: string;
+  status: string;
+  documentCount: number;
+  indexSizeBytes: number;
+  indexSize: string;
+  mapping: Record<string, unknown>;
+}
+
 export interface BffEnvironment {
   name: string;
   displayName?: string;

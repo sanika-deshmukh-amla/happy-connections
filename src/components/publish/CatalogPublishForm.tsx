@@ -3,6 +3,7 @@ import { Catalog, PublishOptions } from '@/types/publish';
 import { useCatalogs } from '@/hooks/useCatalogs';
 import { usePublishSummary } from '@/hooks/usePublishSummary';
 import { useElasticsearchConfiguration } from '@/hooks/useElasticsearchConfiguration';
+import { useIndexInformation } from '@/hooks/useIndexInformation';
 import { SearchIndexData, useSearchIndexData } from '@/hooks/useSearchIndexData';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -245,32 +246,9 @@ function PublishSummaryPanel({
 }) {
   const es = useElasticsearchConfiguration();
   const [showMappingModal, setShowMappingModal] = useState(false);
-  const [mappingData, setMappingData] = useState<Record<string, unknown> | null>(null);
-  const [mappingLoading, setMappingLoading] = useState(false);
-  const [mappingError, setMappingError] = useState<string | null>(null);
   const indexName = indexData?.indexName || summary?.indexName || "";
+  const indexInfo = useIndexInformation(indexName || null);
 
-  const fetchIndexMapping = async (name: string) => {
-    if (!name) return;
-    setMappingLoading(true);
-    setMappingError(null);
-    try {
-      const response = await fetch(`${import.meta.env.VITE_BFF_URL}/api/elasticsearch/index-mapping/${encodeURIComponent(name)}`);
-      if (!response.ok) throw new Error(`Failed to fetch mapping: ${response.statusText}`);
-      const data = await response.json();
-      setMappingData(data);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to load index mapping';
-      setMappingError(msg);
-    } finally {
-      setMappingLoading(false);
-    }
-  };
-
-  const handleViewMapping = (name: string) => {
-    setShowMappingModal(true);
-    fetchIndexMapping(name);
-  };
   return (
     <div className="space-y-3 animate-slide-up">
       {/* Header */}
@@ -326,16 +304,19 @@ function PublishSummaryPanel({
             ))}
           </div>
 
-          {/* ── 2. Index Information ───────────────────────────────────── */}
+          {/* ── 2. Index Information ─────────────────────────────────────
+              Name resolved via Znode Search API (or publish-summary fallback);
+              size/doc count/mapping fetched directly from Elasticsearch for
+              that name via GET /api/elasticsearch/index-mapping/{name}. */}
           <Section title="Index Information" icon={Database}>
-            {indexData ? (
+            {indexName ? (
               <>
                 <div className="flex items-center justify-between gap-2 py-0.5 border-b border-border/30">
                   <span className="text-xs text-muted-foreground shrink-0 min-w-[120px]">Index Name</span>
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-mono text-foreground/80">{indexData.indexName}</span>
+                    <span className="text-xs font-mono text-foreground/80">{indexName}</span>
                     <button
-                      onClick={() => handleViewMapping(indexData.indexName)}
+                      onClick={() => setShowMappingModal(true)}
                       className="text-muted-foreground hover:text-foreground transition-colors"
                       title="View index mapping"
                     >
@@ -343,24 +324,23 @@ function PublishSummaryPanel({
                     </button>
                   </div>
                 </div>
-              </>
-            ) : summary.indexFound ? (
-              <>
-                <div className="flex items-center justify-between gap-2 py-0.5 border-b border-border/30">
-                  <span className="text-xs text-muted-foreground shrink-0 min-w-[120px]">Index Name</span>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-mono text-foreground/80">{summary.indexName}</span>
-                    <button
-                      onClick={() => handleViewMapping(summary.indexName)}
-                      className="text-muted-foreground hover:text-foreground transition-colors"
-                      title="View index mapping"
-                    >
-                      <Eye className="w-3.5 h-3.5" />
-                    </button>
+                {indexInfo.loading && !indexInfo.data && (
+                  <div className="flex items-center gap-2 py-1 text-xs text-muted-foreground">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" /> Loading index stats…
                   </div>
-                </div>
-                <InfoRow label="Current Size"   value={summary.indexSize} />
-                <InfoRow label="Document Count" value={summary.indexDocCount.toLocaleString()} />
+                )}
+                {indexInfo.error && !indexInfo.loading && (
+                  <div className="flex items-center gap-2 py-1 text-xs text-muted-foreground">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{indexInfo.error}</span>
+                  </div>
+                )}
+                {indexInfo.data && (
+                  <>
+                    <InfoRow label="Current Size" value={indexInfo.data.indexSize} />
+                    <InfoRow label="Document Count" value={indexInfo.data.documentCount.toLocaleString()} />
+                  </>
+                )}
               </>
             ) : (
               <p className="text-xs text-muted-foreground">No index data found for selected catalog.</p>
@@ -381,25 +361,25 @@ function PublishSummaryPanel({
                   </button>
                 </div>
                 <div className="p-4">
-                  {mappingLoading && (
+                  {indexInfo.loading && !indexInfo.data && (
                     <div className="flex items-center gap-2 text-xs text-muted-foreground">
                       <Loader2 className="w-3.5 h-3.5 animate-spin" /> Loading mapping…
                     </div>
                   )}
-                  {mappingError && !mappingLoading && (
+                  {indexInfo.error && !indexInfo.loading && (
                     <div className="flex items-start gap-2 p-3 rounded bg-destructive/10 border border-destructive/20">
                       <AlertCircle className="w-4 h-4 text-destructive shrink-0 mt-0.5" />
-                      <span className="text-xs text-destructive">{mappingError}</span>
+                      <span className="text-xs text-destructive">{indexInfo.error}</span>
                     </div>
                   )}
-                  {mappingData && !mappingLoading && (
+                  {indexInfo.data && !indexInfo.loading && (
                     <div className="bg-muted/30 border border-border/50 rounded p-3 overflow-x-auto">
                       <pre className="text-xs text-foreground/80 font-mono whitespace-pre-wrap break-words">
-                        {JSON.stringify(mappingData, null, 2)}
+                        {JSON.stringify(indexInfo.data.mapping, null, 2)}
                       </pre>
                     </div>
                   )}
-                  {!mappingLoading && !mappingError && !mappingData && (
+                  {!indexInfo.loading && !indexInfo.error && !indexInfo.data && (
                     <p className="text-xs text-muted-foreground">No mapping data available.</p>
                   )}
                 </div>
