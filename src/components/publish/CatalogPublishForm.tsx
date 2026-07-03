@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react';
 import { Catalog, PublishOptions } from '@/types/publish';
 import { useCatalogs } from '@/hooks/useCatalogs';
 import { usePublishSummary } from '@/hooks/usePublishSummary';
-import { SearchIndexData, useSearchIndexData } from '@/hooks/useSearchIndexData';
+import { useElasticsearchConfiguration } from '@/hooks/useElasticsearchConfiguration';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -242,6 +242,7 @@ function PublishSummaryPanel({
   indexData: SearchIndexData | null;
   onRefresh: () => void;
 }) {
+  const es = useElasticsearchConfiguration();
   return (
     <div className="space-y-3 animate-slide-up">
       {/* Header */}
@@ -255,8 +256,8 @@ function PublishSummaryPanel({
           {isConnected
             ? <Badge variant="success" className="text-xs">Live data</Badge>
             : <Badge variant="muted" className="text-xs flex items-center gap-1"><WifiOff className="w-2.5 h-2.5" />Estimated</Badge>}
-          <button onClick={onRefresh} disabled={loading} className="text-muted-foreground hover:text-foreground transition-colors">
-            <RefreshCw className={cn('w-3.5 h-3.5', loading && 'animate-spin')} />
+          <button onClick={() => { onRefresh(); es.refresh(); }} disabled={loading || es.loading} className="text-muted-foreground hover:text-foreground transition-colors">
+            <RefreshCw className={cn('w-3.5 h-3.5', (loading || es.loading) && 'animate-spin')} />
           </button>
         </div>
       </div>
@@ -348,75 +349,53 @@ function PublishSummaryPanel({
 
           {/* ── 3. Current Elasticsearch Config (cluster + nodes) ──────── */}
           <Section title="Current Elasticsearch Configuration" icon={Activity} defaultOpen>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              <div className="flex items-center gap-1.5 p-2 rounded bg-muted/30">
-                {clusterStatusIcon(summary.clusterStatus)}
-                <div>
-                  <p className="text-xs text-muted-foreground">Cluster</p>
-                  <p className={cn('text-sm font-semibold capitalize', clusterStatusColor(summary.clusterStatus))}>
-                    {summary.clusterStatus}
-                  </p>
-                </div>
-              </div>
-              <MetricCard icon={Server}      label="Nodes"          value={String(summary.clusterNodes || '—')} color="text-foreground" />
-              <MetricCard icon={Layers}      label="Active Shards"  value={String(summary.activeShards || '—')} color="text-foreground" />
-              {summary.unassignedShards > 0 && (
-                <MetricCard icon={AlertTriangle} label="Unassigned" value={String(summary.unassignedShards)} color="text-warning" />
-              )}
-            </div>
-
-            {summary.nodeStats.available && (
-              <div className="mt-2 space-y-1.5">
-                <p className="text-xs font-medium text-muted-foreground">Node Resources ({summary.nodeStats.nodeCount} nodes)</p>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  <MetricCard
-                    icon={MemoryStick}
-                    label="JVM Heap"
-                    value={`${summary.nodeStats.totalHeapUsedMb.toLocaleString()} MB`}
-                    sub={`of ${summary.nodeStats.totalHeapMaxMb.toLocaleString()} MB`}
-                    color={heapColor(summary.nodeStats.heapUsagePercent)}
-                  />
-                  <MetricCard
-                    icon={Cpu}
-                    label="Heap Usage"
-                    value={`${summary.nodeStats.heapUsagePercent}%`}
-                    color={heapColor(summary.nodeStats.heapUsagePercent)}
-                  />
-                  <MetricCard
-                    icon={HardDrive}
-                    label="Disk Available"
-                    value={`${summary.nodeStats.availableDiskGb} GB`}
-                    sub={`of ${summary.nodeStats.totalDiskGb} GB`}
-                    color="text-foreground"
-                  />
-                </div>
+            {es.loading && !es.config && (
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <Loader2 className="w-3.5 h-3.5 animate-spin" /> Loading cluster configuration…
               </div>
             )}
-
-            {summary.esK8sResources.length > 0 && (
-              <div className="mt-2">
-                <p className="text-xs font-medium text-muted-foreground mb-1.5">K8s Resource Limits (ES Pods)</p>
-                <div className="overflow-x-auto rounded border border-border/50">
-                  <table className="w-full text-xs">
-                    <thead>
-                      <tr className="border-b border-border/50 bg-muted/20">
-                        <th className="text-left px-2 py-1.5 text-muted-foreground font-medium">Pod</th>
-                        <th className="text-left px-2 py-1.5 text-muted-foreground font-medium">CPU Req/Limit</th>
-                        <th className="text-left px-2 py-1.5 text-muted-foreground font-medium">Mem Req/Limit</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {summary.esK8sResources.map(r => (
-                        <tr key={r.podName} className="border-b border-border/30 last:border-0">
-                          <td className="px-2 py-1.5 font-mono truncate max-w-[140px]">{r.podName}</td>
-                          <td className="px-2 py-1.5">{r.cpuRequest} / {r.cpuLimit}</td>
-                          <td className="px-2 py-1.5">{r.memoryRequest} / {r.memoryLimit}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+            {!es.isConnected && !es.loading && (
+              <div className="flex items-start gap-2 text-xs text-muted-foreground">
+                <WifiOff className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                <span>{es.error || 'Cannot reach Elasticsearch configuration.'}</span>
               </div>
+            )}
+            {es.config && (
+              <>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  <div className="flex items-center gap-1.5 p-2 rounded bg-muted/30">
+                    {clusterStatusIcon(es.config.status)}
+                    <div>
+                      <p className="text-xs text-muted-foreground">Cluster</p>
+                      <p className={cn('text-sm font-semibold capitalize', clusterStatusColor(es.config.status))}>
+                        {es.config.status}
+                      </p>
+                    </div>
+                  </div>
+                  <MetricCard icon={Server}      label="Nodes"          value={String(es.config.nodeCount)} color="text-foreground" />
+                  <MetricCard icon={Layers}      label="Active Shards"  value={String(es.config.activeShardCount)} color="text-foreground" />
+                </div>
+
+                <div className="mt-3 space-y-1.5 pt-3 border-t border-border/30">
+                  <p className="text-xs font-medium text-muted-foreground">Version & Resources</p>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    <MetricCard icon={Activity} label="Version" value={es.config.version || '—'} color="text-foreground" />
+                    <MetricCard
+                      icon={MemoryStick}
+                      label="JVM Heap"
+                      value={`${(es.config.heapUsedBytes / (1024 ** 2)).toFixed(0)} MB`}
+                      sub={`of ${(es.config.heapMaxBytes / (1024 ** 2)).toFixed(0)} MB`}
+                      color={heapColor(es.config.heapUsedPercent)}
+                    />
+                    <MetricCard
+                      icon={Cpu}
+                      label="Heap Usage"
+                      value={`${es.config.heapUsedPercent.toFixed(1)}%`}
+                      color={heapColor(es.config.heapUsedPercent)}
+                    />
+                  </div>
+                </div>
+              </>
             )}
           </Section>
 

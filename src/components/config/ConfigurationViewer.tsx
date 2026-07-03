@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useConfiguration } from '@/hooks/useConfiguration';
+import { useElasticsearchConfiguration } from '@/hooks/useElasticsearchConfiguration';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -7,6 +8,7 @@ import {
   CheckCircle2,
   XCircle,
   Database,
+  Layers,
   Server,
   Activity,
   Settings,
@@ -22,7 +24,7 @@ import {
   Check,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { BffConfiguration } from '@/lib/bff-client';
+import { BffConfiguration, BffElasticsearchConfiguration } from '@/lib/bff-client';
 import { format } from 'date-fns';
 
 // ── Copy button ───────────────────────────────────────────────────────────────
@@ -100,6 +102,7 @@ function ConfigRow({ label, value, copyable = false, monospace = false, status }
 
 export function ConfigurationViewer() {
   const { config, loading, error, isConnected, lastFetched, refresh } = useConfiguration();
+  const es = useElasticsearchConfiguration();
 
   if (loading && !config) {
     return (
@@ -127,8 +130,14 @@ export function ConfigurationViewer() {
               {format(lastFetched, 'HH:mm:ss')}
             </span>
           )}
-          <Button variant="outline" size="sm" onClick={refresh} disabled={loading} className="gap-1.5">
-            <RefreshCw className={cn('w-3.5 h-3.5', loading && 'animate-spin')} /> Refresh
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => { refresh(); es.refresh(); }}
+            disabled={loading || es.loading}
+            className="gap-1.5"
+          >
+            <RefreshCw className={cn('w-3.5 h-3.5', (loading || es.loading) && 'animate-spin')} /> Refresh
           </Button>
         </div>
       </div>
@@ -158,6 +167,13 @@ export function ConfigurationViewer() {
       )}
 
       {config && <ConfigSections config={config} />}
+
+      <ElasticsearchSection
+        config={es.config}
+        loading={es.loading}
+        error={es.error}
+        isConnected={es.isConnected}
+      />
 
       {!config && !loading && (
         <div className="py-12 text-center text-muted-foreground text-sm">
@@ -254,6 +270,68 @@ function ConfigSections({ config }: { config: BffConfiguration }) {
         <ConfigRow label="Dev?" value={import.meta.env.DEV ? 'Yes' : 'No'} />
       </ConfigSection>
     </>
+  );
+}
+
+// ── Elasticsearch configuration section ──────────────────────────────────────
+
+function esStatusToRowStatus(status: string): 'ok' | 'warn' | 'error' | undefined {
+  switch (status?.toLowerCase()) {
+    case 'green': return 'ok';
+    case 'yellow': return 'warn';
+    case 'red': return 'error';
+    default: return undefined;
+  }
+}
+
+function heapUsageStatus(percent: number): 'ok' | 'warn' | 'error' {
+  if (percent < 60) return 'ok';
+  if (percent < 80) return 'warn';
+  return 'error';
+}
+
+function formatBytes(bytes: number): string {
+  if (!bytes || bytes <= 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const exponent = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+  const value = bytes / Math.pow(1024, exponent);
+  return `${value.toFixed(exponent === 0 ? 0 : 1)} ${units[exponent]}`;
+}
+
+function ElasticsearchSection({ config, loading, error, isConnected }: {
+  config: BffElasticsearchConfiguration | null;
+  loading: boolean;
+  error: string | null;
+  isConnected: boolean;
+}) {
+  return (
+    <ConfigSection title="Elasticsearch Cluster" icon={Layers} defaultOpen={false}>
+      {loading && !config && (
+        <div className="flex items-center gap-2 py-2 text-xs text-muted-foreground">
+          <Loader2 className="w-3.5 h-3.5 animate-spin" /> Loading cluster configuration…
+        </div>
+      )}
+      {!isConnected && !loading && (
+        <div className="flex items-start gap-2 py-1 text-xs text-muted-foreground">
+          <WifiOff className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+          <span>{error || 'Cannot reach the Elasticsearch configuration endpoint.'}</span>
+        </div>
+      )}
+      {config && (
+        <>
+          <ConfigRow label="Status" value={config.status || 'unknown'} status={esStatusToRowStatus(config.status)} />
+          <ConfigRow label="Cluster Name" value={config.clusterName || '—'} monospace copyable={!!config.clusterName} />
+          <ConfigRow label="Version" value={config.version || '—'} monospace />
+          <ConfigRow label="Nodes" value={config.nodeCount} />
+          <ConfigRow label="Active Shards" value={config.activeShardCount} />
+          <ConfigRow
+            label="Heap Used"
+            value={`${formatBytes(config.heapUsedBytes)} / ${formatBytes(config.heapMaxBytes)} (${config.heapUsedPercent.toFixed(1)}%)`}
+            status={heapUsageStatus(config.heapUsedPercent)}
+          />
+        </>
+      )}
+    </ConfigSection>
   );
 }
 

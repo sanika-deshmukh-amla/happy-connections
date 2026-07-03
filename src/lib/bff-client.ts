@@ -179,6 +179,19 @@ export interface BffElasticHealth {
   unassignedShards?: number;
 }
 
+// ── Elasticsearch configuration discovery (GET /api/elasticsearch/configuration) ─
+
+export interface BffElasticsearchConfiguration {
+  clusterName: string;
+  version: string;
+  status: string; // green | yellow | red
+  nodeCount: number;
+  activeShardCount: number;
+  heapUsedBytes: number;
+  heapMaxBytes: number;
+  heapUsedPercent: number;
+}
+
 export interface BffEnvironment {
   name: string;
   displayName?: string;
