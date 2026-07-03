@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react';
 import { Catalog, PublishOptions } from '@/types/publish';
 import { useCatalogs } from '@/hooks/useCatalogs';
 import { usePublishSummary } from '@/hooks/usePublishSummary';
+import { SearchIndexData, useSearchIndexData } from '@/hooks/useSearchIndexData';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -107,6 +108,12 @@ export function CatalogPublishForm({ onPublish, disabled }: CatalogPublishFormPr
 
   const { summary, loading: summaryLoading, error: summaryError, isConnected, refresh } =
     usePublishSummary(selectedCatalog, selectedCatalogData?.productCount ?? 0);
+  const {
+    indexData,
+    loading: indexLoading,
+    error: indexError,
+    refresh: refreshIndexData,
+  } = useSearchIndexData(selectedCatalog);
 
   const filteredCatalogs = useMemo(() => {
     if (!searchQuery.trim()) return catalogs;
@@ -193,10 +200,15 @@ export function CatalogPublishForm({ onPublish, disabled }: CatalogPublishFormPr
             <PublishSummaryPanel
               catalog={selectedCatalogData}
               summary={summary}
-              loading={summaryLoading}
+              loading={summaryLoading || indexLoading}
               error={summaryError}
+              indexError={indexError}
               isConnected={isConnected}
-              onRefresh={refresh}
+              indexData={indexData}
+              onRefresh={() => {
+                refresh();
+                refreshIndexData();
+              }}
             />
           )}
 
@@ -219,13 +231,15 @@ export function CatalogPublishForm({ onPublish, disabled }: CatalogPublishFormPr
 // ── Publish Summary Panel ─────────────────────────────────────────────────────
 
 function PublishSummaryPanel({
-  catalog, summary, loading, error, isConnected, onRefresh,
+  catalog, summary, loading, error, indexError, isConnected, indexData, onRefresh,
 }: {
   catalog: Catalog;
   summary: ReturnType<typeof usePublishSummary>['summary'];
   loading: boolean;
   error: string | null;
+  indexError: string | null;
   isConnected: boolean;
+  indexData: SearchIndexData | null;
   onRefresh: () => void;
 }) {
   return (
@@ -254,6 +268,13 @@ function PublishSummaryPanel({
         </div>
       )}
 
+      {indexError && (
+        <div className="flex items-center gap-2 text-xs text-muted-foreground p-2 rounded bg-muted/30 border border-border">
+          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+          <span>Search index endpoint unavailable. {indexError}</span>
+        </div>
+      )}
+
       {/* ── 1. Basic info ─────────────────────────────────────────────── */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         <MetricCard icon={Package}    label="Selected Catalog"  value={catalog.name}   color="text-foreground" />
@@ -278,7 +299,22 @@ function PublishSummaryPanel({
 
           {/* ── 2. Index Information ───────────────────────────────────── */}
           <Section title="Index Information" icon={Database}>
-            {summary.indexFound ? (
+            {indexData ? (
+              <>
+                <InfoRow label="Index Name" value={indexData.indexName} mono />
+                <InfoRow label="Publish Catalog Id" value={String(indexData.publishCatalogId)} />
+                <InfoRow label="Catalog Index Id" value={String(indexData.catalogIndexId)} />
+                <InfoRow label="Revision Type" value={indexData.revisionType} />
+                <InfoRow
+                  label="Created"
+                  value={indexData.createdDate ? format(new Date(indexData.createdDate), 'MMM d, yyyy HH:mm') : '—'}
+                />
+                <InfoRow
+                  label="Modified"
+                  value={indexData.modifiedDate ? format(new Date(indexData.modifiedDate), 'MMM d, yyyy HH:mm') : '—'}
+                />
+              </>
+            ) : summary.indexFound ? (
               <>
                 <InfoRow label="Index Name"     value={summary.indexName} mono />
                 <InfoRow label="Current Size"   value={summary.indexSize} />
@@ -291,7 +327,7 @@ function PublishSummaryPanel({
                 } />
               </>
             ) : (
-              <p className="text-xs text-muted-foreground">No existing index found for this catalog in {summary.environment}.</p>
+              <p className="text-xs text-muted-foreground">No index data found for selected catalog.</p>
             )}
             <div className="mt-1 pt-2 border-t border-border/30">
               <InfoRow
