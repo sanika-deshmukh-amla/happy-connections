@@ -51,6 +51,9 @@ export function PublishHistoryDetail({ item, open, onOpenChange }: PublishHistor
                   {item.status}
                 </Badge>
                 <span className="text-xs text-muted-foreground capitalize">{item.type} publish</span>
+                {item.username && (
+                  <span className="text-xs text-muted-foreground">By: {item.username}</span>
+                )}
               </div>
             </div>
           </DialogTitle>
@@ -136,6 +139,16 @@ export function PublishHistoryDetail({ item, open, onOpenChange }: PublishHistor
 
           {/* Logs */}
           <LogViewer logs={item.logs} title="Publish Logs" />
+
+          {/* Raw JSON Details */}
+          {item.rawData && (
+            <div className="space-y-2">
+              <h4 className="text-sm font-medium text-foreground">Record JSON Details</h4>
+              <pre className="text-xs bg-muted/50 border rounded-lg p-3 overflow-auto whitespace-pre-wrap break-all">
+                {JSON.stringify(item.rawData, null, 2)}
+              </pre>
+            </div>
+          )}
         </div>
       </DialogContent>
     </Dialog>

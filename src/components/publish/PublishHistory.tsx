@@ -92,6 +92,9 @@ export function PublishHistory({ history }: PublishHistoryProps) {
                       <p className="text-xs text-muted-foreground mt-0.5">
                         {format(new Date(item.startTime), 'MMM d, HH:mm')} · {item.duration}
                       </p>
+                      {item.username && (
+                        <p className="text-xs text-muted-foreground mt-0.5">By: {item.username}</p>
+                      )}
                     </div>
                   </div>
                   <span className="text-xs text-muted-foreground capitalize">{item.type}</span>

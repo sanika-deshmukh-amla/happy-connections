@@ -279,7 +279,12 @@ const Index = () => {
                       <h2 className="text-lg font-medium text-foreground mb-6 capitalize">
                         {publishType} Publish Configuration
                       </h2>
-                      {publishType === 'catalog' && <CatalogPublishForm onPublish={handlePublishRequest} disabled={false} />}
+                      {publishType === 'catalog' && (
+                        <CatalogPublishForm
+                          onPublish={handlePublishRequest}
+                          disabled={false}
+                        />
+                      )}
                       {publishType === 'store' && <StorePublishForm onPublish={handlePublishRequest} disabled={false} />}
                       {publishType === 'cms' && <CMSPublishForm onPublish={handlePublishRequest} disabled={false} />}
                     </section>

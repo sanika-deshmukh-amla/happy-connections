@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
 import { PublishHistory, PublishType, PublishStatus } from '@/types/publish';
-import { apiClient } from '@/lib/api-client';
 
 interface UsePublishHistoryResult {
   history: PublishHistory[];
@@ -10,6 +9,14 @@ interface UsePublishHistoryResult {
   failedToday: number;
   refresh: () => void;
 }
+
+const HARD_CODED_CATALOGS: Array<{ id: string; name: string }> = [
+  { id: '5', name: "Maxwell's Hardware" },
+  { id: '7', name: "Maxwell's Power Tools" },
+  { id: '6', name: "Maxwell's Safety Gear" },
+  { id: '8', name: 'ProfileCatalog' },
+  { id: '9', name: 'testCat' },
+];
 
 function deriveType(jobType: string): PublishType {
   const t = (jobType || '').toUpperCase();
@@ -22,6 +29,16 @@ function deriveStatus(isCompleted: boolean, isFailed: boolean): PublishStatus {
   if (isFailed) return 'failed';
   if (isCompleted) return 'completed';
   return 'in_progress';
+}
+
+function deriveStatusFromMessage(message: string): PublishStatus {
+  const m = (message || '').toLowerCase();
+  if (m.includes('fail') || m.includes('error') || m.includes('exception')) return 'failed';
+  return 'completed';
+}
+
+function toRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
 }
 
 function formatDuration(startStr: string, endStr?: string): string {
@@ -59,47 +76,117 @@ export function usePublishHistory(): UsePublishHistoryResult {
         setLoading(true);
         setError(null);
 
-        let data = await apiClient.get<unknown>('/PublishHistory/List');
-
-        if (typeof data === 'string') {
-          data = JSON.parse(data);
+        const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://apigateways-z10-dev1.znodecorp.com';
+        const API_AUTH_TOKEN = import.meta.env.VITE_API_AUTH_TOKEN || '';
+        const headers: Record<string, string> = {
+          Accept: 'text/plain',
+          'Content-Type': 'application/json',
+          'Znode-UserId': '3',
+        };
+        if (API_AUTH_TOKEN) {
+          headers.Authorization = `Basic ${API_AUTH_TOKEN}`;
+          headers.Token = API_AUTH_TOKEN;
         }
 
-        // API may return array directly or wrapped in a key
-        const raw: unknown[] = Array.isArray(data)
-          ? (data as unknown[])
-          : ((data as Record<string, unknown>)?.PublishHistoryList as unknown[]) ||
-            ((data as Record<string, unknown>)?.List as unknown[]) ||
-            [];
+        const catalogTargets = HARD_CODED_CATALOGS;
 
-        const mapped: PublishHistory[] = (raw as Record<string, unknown>[]).map((item) => {
-          const startTime = String(item.CreatedDate || item.StartedDate || item.StartTime || new Date().toISOString());
-          const endTime = item.ModifiedDate || item.EndTime || item.CompletedDate
-            ? String(item.ModifiedDate || item.EndTime || item.CompletedDate)
-            : undefined;
+        const mapped: PublishHistory[] = [];
 
-          return {
-            id: String(item.PublishProgressNotifierEntityId || item.JobId || Math.random()),
-            type: deriveType(String(item.JobType || '')),
-            targetName: String(item.JobName || item.CatalogName || item.StoreName || item.PortalName || 'Unknown'),
-            status: deriveStatus(!!item.IsCompleted, !!item.IsFailed),
-            startTime,
-            endTime: endTime || startTime,
-            duration: formatDuration(startTime, endTime),
-            error: item.IsFailed && item.ExceptionMessage
-              ? {
-                  message: String(item.ExceptionMessage),
-                  stage: String(item.JobName || 'Unknown'),
-                  correlationId: String(item.JobId || ''),
-                }
-              : undefined,
-            logs: [],
-            details: {
-              totalRecords: Number(item.TotalRecords || item.ProductCount || 0),
-              processedRecords: Number(item.ProcessedRecords || 0),
+        for (const catalog of catalogTargets) {
+          const query = new URLSearchParams({
+            additionalProp1: 'string',
+            additionalProp2: 'string',
+            additionalProp3: 'string',
+          });
+
+          const filters = [
+            {
+              Item1: 'PimCatalogId',
+              Item2: 'eq',
+              Item3: catalog.id,
+              FilterName: 'PimCatalogId',
+              FilterOperator: 'eq',
+              FilterValue: catalog.id,
             },
-          };
-        });
+          ];
+          const filtersJson = JSON.stringify(filters);
+          query.set('filters', filtersJson);
+          query.set('filterCollection', filtersJson);
+
+          const endpoint = `/Catalog/GetCatalogPublishStatus?${query.toString()}`;
+          const response = await fetch(`${API_BASE_URL}${endpoint}`, { method: 'GET', headers });
+          if (!response.ok) {
+            throw new Error(`API Error ${response.status}: ${response.statusText}`);
+          }
+
+          const rawText = await response.text();
+          let data: unknown;
+          try {
+            data = JSON.parse(rawText);
+          } catch {
+            data = rawText;
+          }
+
+          const payload = toRecord(data);
+          const raw: unknown[] = Array.isArray(data)
+            ? (data as unknown[])
+            : ((toRecord(payload.PublishCatalogLogs).PublishCatalogLogList as unknown[]) ||
+              (payload.PublishCatalogLogList as unknown[]) ||
+              (payload.PublishHistory as unknown[]) ||
+              (payload.PublishHistoryList as unknown[]) ||
+              (payload.List as unknown[]) ||
+              []);
+
+          (raw as Record<string, unknown>[]).forEach((item, idx) => {
+            const uniqueKey = `${catalog.id}-${String(item.PublishCatalogLogId || item.PublishProgressNotifierEntityId || item.JobId || idx)}`;
+
+            const startTime = String(item.CreatedDate || item.StartedDate || item.StartTime || item.LogCreatedDate || item.LogDateTime || new Date().toISOString());
+            const endTime = item.ModifiedDate || item.EndTime || item.CompletedDate || item.LogCreatedDate || item.LogDateTime
+              ? String(item.ModifiedDate || item.EndTime || item.CompletedDate || item.LogCreatedDate || item.LogDateTime)
+              : undefined;
+
+            const derivedStatus = (item.IsFailed !== undefined || item.IsCompleted !== undefined)
+              ? deriveStatus(!!item.IsCompleted, !!item.IsFailed)
+              : deriveStatusFromMessage(String(item.PublishStatus || item.LogMessage || ''));
+
+            const message = String(item.ExceptionMessage || item.PublishStatus || item.LogMessage || '');
+            const processedRecords = Number(item.PublishProductCount || item.ProcessedRecords || 0);
+            const categoryCount = Number(item.PublishCategoryCount || 0);
+            const totalRecords = Number(item.TotalRecords || item.ProductCount || (processedRecords + categoryCount));
+            const targetName = catalog.name;
+
+            mapped.push({
+              id: uniqueKey,
+              type: deriveType(String(item.JobType || item.EntityName || item.SourcePublishState || 'CATALOG')),
+              targetName,
+              username: String(item.UserName || item.StartedByFriendlyName || item.CreatedByName || ''),
+              status: derivedStatus,
+              startTime,
+              endTime: endTime || startTime,
+              duration: formatDuration(startTime, endTime),
+              error: derivedStatus === 'failed' && message
+                ? {
+                    message,
+                    stage: targetName,
+                    correlationId: String(item.JobId || ''),
+                  }
+                : undefined,
+              logs: [],
+              details: {
+                totalRecords,
+                processedRecords,
+                failedRecords: Number(item.FailedRecords || 0),
+              },
+              rawData: {
+                ...item,
+                RequestedPimCatalogId: catalog.id,
+                RequestedCatalogName: catalog.name,
+              },
+            });
+          });
+        }
+
+        mapped.sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime());
 
         if (!cancelled) {
           setHistory(mapped);
